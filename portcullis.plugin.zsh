@@ -261,6 +261,23 @@ portcullis() {
       fi
       ;;
 
+    port)
+      # Compute port for any directory (defaults to CWD)
+      local dir="${2:-$PWD}"
+      [[ "$dir" != /* ]] && dir="$PWD/$dir"
+      # Check for .port file in target directory
+      if [[ -f "$dir/.port" ]]; then
+        local val=$(tr -d '[:space:]' < "$dir/.port")
+        if [[ "$val" == "off" ]]; then
+          return 1
+        elif [[ "$val" =~ ^[0-9]+$ ]] && (( val >= 1024 && val <= 65535 )); then
+          echo $val
+          return
+        fi
+      fi
+      _portcullis_compute_port "$dir"
+      ;;
+
     status)
       echo "directory : $PWD"
       if [[ "$_PORTCULLIS_SOURCE" == "disabled" ]]; then
@@ -282,13 +299,14 @@ portcullis() {
 portcullis - deterministic PORT from your working directory
 
 Commands:
-  portcullis          Show current port status
-  portcullis pin N    Pin port N in this directory (.port file)
-  portcullis unpin    Remove pinned port
-  portcullis off      Disable PORT in this directory
-  portcullis on       Re-enable PORT in this directory
-  portcullis status   Show port, source, and whether it's in use
-  portcullis help     Show this help
+  portcullis              Show current port status
+  portcullis port [dir]   Compute port for any directory (for scripts)
+  portcullis pin N        Pin port N in this directory (.port file)
+  portcullis unpin        Remove pinned port
+  portcullis off          Disable PORT in this directory
+  portcullis on           Re-enable PORT in this directory
+  portcullis status       Show port, source, and whether it's in use
+  portcullis help         Show this help
 
 Config:
   PORTCULLIS_DISABLED=1   Disable globally

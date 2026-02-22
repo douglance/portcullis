@@ -1,0 +1,26 @@
+{
+  "name": "portcullis",
+  "version": "1.0.0",
+  "description": "Deterministic port from directory path",
+  "main": "portcullis.js",
+  "module": "portcullis.mjs",
+  "types": "portcullis.d.ts",
+  "exports": {
+    ".": {
+      "import": "./portcullis.mjs",
+      "require": "./portcullis.js",
+      "types": "./portcullis.d.ts"
+    }
+  },
+  "files": [
+    "portcullis.js",
+    "portcullis.mjs",
+    "portcullis.d.ts"
+  ],
+  "keywords": ["port", "deterministic", "dev-server", "vite", "nextjs"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/douglance/portcullis"
+  }
+}
