@@ -1,8 +1,8 @@
 # portcullis - deterministic PORT from your working directory
 # https://github.com/douglance/portcullis
 
-# Global disable: export PORTCULLIS_DISABLED=1
-if [[ "$PORTCULLIS_DISABLED" == "1" ]]; then
+# Global disable: export PORTCULLIS_DISABLED=1 or PORTCULLIS=0
+if [[ "$PORTCULLIS_DISABLED" == "1" || "$PORTCULLIS" == "0" ]]; then
   unset PORT
   return 0 2>/dev/null || true
 fi
@@ -17,12 +17,33 @@ else
   return 1 2>/dev/null || true
 fi
 
+# Port range (configurable via PORTCULLIS_MIN / PORTCULLIS_MAX)
+: ${PORTCULLIS_MIN:=3000}
+: ${PORTCULLIS_MAX:=9999}
+
 _portcullis_compute_port() {
   local hash=$(echo -n "$1" | $_PORTCULLIS_HASH_CMD | cut -c1-4)
-  echo $((16#$hash % 7000 + 3000))
+  local range=$(( PORTCULLIS_MAX - PORTCULLIS_MIN + 1 ))
+  echo $(( 16#$hash % range + PORTCULLIS_MIN ))
+}
+
+_portcullis_port_in_use() {
+  lsof -iTCP:"$1" -sTCP:LISTEN -t &>/dev/null
+}
+
+_portcullis_find_open_port() {
+  local port=$1
+  local attempts=0
+  while _portcullis_port_in_use "$port" && (( attempts < 20 )); do
+    port=$(( port + 1 ))
+    (( port > PORTCULLIS_MAX )) && port=$PORTCULLIS_MIN
+    (( attempts++ ))
+  done
+  echo $port
 }
 
 _portcullis_set_port() {
+  # Per-directory disable check
   if [[ -f ".port" ]]; then
     local val=$(tr -d '[:space:]' < .port)
     if [[ "$val" == "off" ]]; then
@@ -42,8 +63,49 @@ _portcullis_set_port() {
   _PORTCULLIS_SOURCE="hash"
 }
 
-_portcullis_check_port() {
-  lsof -iTCP:"$1" -sTCP:LISTEN -t &>/dev/null
+# Wrap a dev command to inject framework-specific port flags
+# Usage: portcullis run <command> [args...]
+_portcullis_run() {
+  if [[ -z "$PORT" ]]; then
+    echo "portcullis: PORT is not set (disabled in this directory?)" >&2
+    return 1
+  fi
+
+  local cmd="$1"
+  shift
+
+  # Resolve the base command name (strip paths like ./node_modules/.bin/vite)
+  local base=$(basename "$cmd")
+
+  # Find an open port starting from the assigned one
+  local port=$(_portcullis_find_open_port "$PORT")
+  if [[ "$port" != "$PORT" ]]; then
+    echo "portcullis: port $PORT in use, using $port" >&2
+  fi
+  export PORT=$port
+
+  case "$base" in
+    # Vite ignores PORT env var — needs explicit flags
+    vite)
+      PORT=$port command "$cmd" --port "$port" --strictPort --host 127.0.0.1 "$@"
+      ;;
+    # Angular CLI ignores PORT
+    ng)
+      PORT=$port command "$cmd" "$@" --port "$port" --host 127.0.0.1
+      ;;
+    # Astro ignores PORT
+    astro)
+      PORT=$port command "$cmd" "$@" --port "$port" --host 127.0.0.1
+      ;;
+    # React Router dev server
+    react-router)
+      PORT=$port command "$cmd" "$@" --port "$port" --host 127.0.0.1
+      ;;
+    # Everything else (Next.js, Nuxt, Express, etc.) reads PORT natively
+    *)
+      PORT=$port command "$cmd" "$@"
+      ;;
+  esac
 }
 
 portcullis() {
@@ -101,6 +163,11 @@ portcullis() {
       fi
       ;;
 
+    run)
+      shift
+      _portcullis_run "$@"
+      ;;
+
     status)
       echo "directory : $PWD"
       if [[ "$_PORTCULLIS_SOURCE" == "disabled" ]]; then
@@ -108,8 +175,9 @@ portcullis() {
       else
         echo "port      : $PORT"
         echo "source    : $_PORTCULLIS_SOURCE"
-        if _portcullis_check_port "$PORT"; then
-          echo "in use    : YES (something is listening)"
+        if _portcullis_port_in_use "$PORT"; then
+          local next=$(_portcullis_find_open_port "$PORT")
+          echo "in use    : YES (next available: $next)"
         else
           echo "in use    : no"
         fi
@@ -121,16 +189,24 @@ portcullis() {
 portcullis - deterministic PORT from your working directory
 
 Commands:
-  portcullis          Show current port status
-  portcullis pin N    Pin port N in this directory (.port file)
-  portcullis unpin    Remove pinned port
-  portcullis off      Disable PORT in this directory
-  portcullis on       Re-enable PORT in this directory
-  portcullis status   Show port, source, and whether it's in use
-  portcullis help     Show this help
+  portcullis              Show current port status
+  portcullis pin N        Pin port N in this directory (.port file)
+  portcullis unpin        Remove pinned port
+  portcullis off          Disable PORT in this directory
+  portcullis on           Re-enable PORT in this directory
+  portcullis run <cmd>    Run a command with PORT + framework flag injection
+  portcullis status       Show port, source, and whether it's in use
+  portcullis help         Show this help
+
+Framework flag injection (via `portcullis run`):
+  Vite, Astro, Angular, React Router get --port flags automatically.
+  Next.js, Nuxt, Express, etc. read PORT natively — no flags needed.
 
 Config:
   PORTCULLIS_DISABLED=1   Disable globally
+  PORTCULLIS=0            Disable globally (alt)
+  PORTCULLIS_MIN=3000     Lower bound of port range (default: 3000)
+  PORTCULLIS_MAX=9999     Upper bound of port range (default: 9999)
   .port file              Per-directory: a port number, or "off"
 EOF
       ;;

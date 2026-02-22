@@ -45,12 +45,54 @@ On every `cd`, portcullis hashes your working directory path into a port number 
 ## Commands
 
 ```sh
-portcullis           # show current port and status
-portcullis pin 4000  # pin this directory to port 4000
-portcullis unpin     # remove pin, go back to hash
-portcullis off       # disable PORT in this directory
-portcullis on        # re-enable PORT in this directory
-portcullis help      # show all commands
+portcullis              # show current port and status
+portcullis pin 4000     # pin this directory to port 4000
+portcullis unpin        # remove pin, go back to hash
+portcullis off          # disable PORT in this directory
+portcullis on           # re-enable PORT in this directory
+portcullis run <cmd>    # run command with framework-aware port injection
+portcullis help         # show all commands
+```
+
+## Framework support
+
+Most frameworks read the `PORT` environment variable natively — just `pnpm dev` and it works:
+
+| Framework | Works automatically |
+|-----------|-------------------|
+| Next.js   | Yes |
+| Nuxt      | Yes |
+| Remix     | Yes |
+| Express   | Yes |
+| Fastify   | Yes |
+| SvelteKit | Yes |
+
+Some frameworks ignore `PORT` and need CLI flags. Use `portcullis run` for these:
+
+```sh
+portcullis run vite dev           # injects --port --strictPort --host
+portcullis run astro dev          # injects --port --host
+portcullis run ng serve           # injects --port --host
+portcullis run react-router dev   # injects --port --host
+```
+
+## Port collisions
+
+If your assigned port is already in use, `portcullis status` tells you and suggests the next available port:
+
+```
+$ portcullis status
+directory : /Users/you/projects/api
+port      : 4821
+source    : hash
+in use    : YES (next available: 4822)
+```
+
+When using `portcullis run`, it automatically finds the next open port:
+
+```
+$ portcullis run next dev
+portcullis: port 4821 in use, using 4822
 ```
 
 ## Per-directory config
@@ -66,7 +108,7 @@ echo off > .port    # disable
 rm .port            # back to hash
 ```
 
-You probably want `.port` in your global gitignore:
+Add `.port` to your global gitignore:
 
 ```sh
 echo .port >> ~/.gitignore
@@ -75,8 +117,19 @@ echo .port >> ~/.gitignore
 ## Disable globally
 
 ```sh
+# either works
 export PORTCULLIS_DISABLED=1
+export PORTCULLIS=0
 ```
+
+## Custom port range
+
+```sh
+export PORTCULLIS_MIN=4000
+export PORTCULLIS_MAX=5999
+```
+
+Default range is 3000-9999.
 
 ## License
 
