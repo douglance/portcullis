@@ -2,7 +2,7 @@
 
 Deterministic `PORT` environment variable based on your working directory. Every folder gets a consistent port — no config needed.
 
-Just `cd` into your project and `pnpm dev`. It works.
+Just `cd` into your project and run your dev server. It works.
 
 ## Install
 
@@ -44,19 +44,44 @@ On every `cd`, portcullis hashes your working directory path into a port number 
 
 ## Framework support
 
-Portcullis wraps `pnpm`, `npm`, `yarn`, and `bun` to transparently inject `--port` flags for frameworks that don't read the `PORT` env var. No config, no setup — just `pnpm dev`.
+Portcullis uses three strategies to cover every ecosystem — all transparent, no config:
 
-| Framework | How it works |
-|-----------|-------------|
-| Next.js   | Reads `PORT` natively |
-| Nuxt      | Reads `PORT` natively |
-| Remix     | Reads `PORT` natively |
-| Express   | Reads `PORT` natively |
-| SvelteKit | Reads `PORT` natively |
-| Vite      | `--port` injected automatically |
-| Astro     | `--port` injected automatically |
-| Angular   | `--port` injected automatically |
-| React Router | `--port` injected automatically |
+### Reads `PORT` natively
+
+These just work. Nothing to do.
+
+Next.js, Nuxt, Remix, Express, Fastify, SvelteKit, Rails, Puma, Phoenix, Gin, Gunicorn, Bun
+
+### Via env var aliases
+
+Portcullis sets framework-specific env vars alongside `PORT` on every `cd`:
+
+| Framework | Env var set |
+|-----------|------------|
+| Flask | `FLASK_RUN_PORT` |
+| Uvicorn / FastAPI | `UVICORN_PORT` |
+| Streamlit | `STREAMLIT_SERVER_PORT` |
+| Spring Boot | `SERVER_PORT` |
+| Quarkus | `QUARKUS_HTTP_PORT` |
+| Micronaut | `MICRONAUT_SERVER_PORT` |
+| Rocket | `ROCKET_PORT` |
+| Laravel | `SERVER_PORT` |
+| ASP.NET Core | `ASPNETCORE_HTTP_PORTS` + `ASPNETCORE_URLS` |
+| Bun (native) | `BUN_PORT` |
+
+### Via flag injection
+
+Portcullis wraps `pnpm`, `npm`, `yarn`, `bun`, `python`, `deno`, and `dotnet` to inject `--port` flags for frameworks that don't read any env var:
+
+| Framework | What gets injected |
+|-----------|-------------------|
+| Vite | `--port $PORT --strictPort` |
+| Astro | `--port $PORT` |
+| Angular | `--port $PORT` |
+| React Router | `--port $PORT` |
+| Django | `0.0.0.0:$PORT` appended to `runserver` |
+| Deno | `--port $PORT` on `deno serve` |
+| .NET CLI | `--urls http://localhost:$PORT` on `dotnet run` |
 
 ## Commands
 

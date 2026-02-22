@@ -42,16 +42,47 @@ _portcullis_find_open_port() {
   echo $port
 }
 
+# Set PORT and all framework-specific env var aliases
+_portcullis_export_port() {
+  local p=$1
+  export PORT=$p
+
+  # Python
+  export FLASK_RUN_PORT=$p
+  export UVICORN_PORT=$p
+  export STREAMLIT_SERVER_PORT=$p
+
+  # Java / JVM
+  export SERVER_PORT=$p                    # Spring Boot
+  export QUARKUS_HTTP_PORT=$p              # Quarkus
+  export MICRONAUT_SERVER_PORT=$p          # Micronaut
+
+  # Rust
+  export ROCKET_PORT=$p                    # Rocket
+
+  # PHP
+  export SERVER_PORT=$p                    # Laravel (same as Spring Boot)
+
+  # .NET
+  export ASPNETCORE_HTTP_PORTS=$p          # ASP.NET Core (.NET 8+)
+  export ASPNETCORE_URLS="http://localhost:$p"  # ASP.NET Core (older)
+
+  # Bun native server
+  export BUN_PORT=$p
+}
+
 _portcullis_set_port() {
   # Per-directory disable check
   if [[ -f ".port" ]]; then
     local val=$(tr -d '[:space:]' < .port)
     if [[ "$val" == "off" ]]; then
-      unset PORT
+      unset PORT FLASK_RUN_PORT UVICORN_PORT STREAMLIT_SERVER_PORT \
+            SERVER_PORT QUARKUS_HTTP_PORT MICRONAUT_SERVER_PORT \
+            ROCKET_PORT ASPNETCORE_HTTP_PORTS ASPNETCORE_URLS BUN_PORT
       _PORTCULLIS_SOURCE="disabled"
       return
     elif [[ "$val" =~ ^[0-9]+$ ]] && (( val >= 1024 && val <= 65535 )); then
-      export PORT=$val
+      _portcullis_export_port $val
       _PORTCULLIS_SOURCE="pinned"
       return
     elif [[ -n "$val" ]]; then
@@ -59,22 +90,20 @@ _portcullis_set_port() {
     fi
   fi
 
-  export PORT=$(_portcullis_compute_port "$PWD")
+  _portcullis_export_port $(_portcullis_compute_port "$PWD")
   _PORTCULLIS_SOURCE="hash"
 }
 
-# Detect which framework a package.json script resolves to
-# Returns: vite, astro, ng, react-router, or empty (reads PORT natively)
+# --- JS framework detection (for pnpm/npm/yarn/bun wrapper) ---
+
 _portcullis_detect_framework() {
   local script_name="$1"
   [[ ! -f "package.json" ]] && return
 
-  # Extract the script command from package.json
   local line
   line=$(grep -E "\"$script_name\"" package.json 2>/dev/null | head -1)
   [[ -z "$line" ]] && return
 
-  # Check what binary the script invokes
   case "$line" in
     *vite*)           echo "vite" ;;
     *astro*)          echo "astro" ;;
@@ -83,7 +112,6 @@ _portcullis_detect_framework() {
   esac
 }
 
-# Get the port flags needed for a framework
 _portcullis_port_flags() {
   case "$1" in
     vite)           echo "--port $PORT --strictPort" ;;
@@ -93,7 +121,7 @@ _portcullis_port_flags() {
   esac
 }
 
-# Wrap npm/pnpm/yarn/bun to inject --port for frameworks that ignore PORT
+# Wrap npm/pnpm/yarn/bun to inject --port for JS frameworks that ignore PORT
 for _pcls_runner in npm pnpm yarn bun; do
   if command -v "$_pcls_runner" &>/dev/null; then
     eval "
@@ -124,6 +152,59 @@ for _pcls_runner in npm pnpm yarn bun; do
   fi
 done
 unset _pcls_runner
+
+# --- Non-JS command wrappers (for tools that only accept CLI flags) ---
+
+# Django: python manage.py runserver [addr:port]
+# We wrap `python` and `python3` to detect `manage.py runserver`
+for _pcls_py in python python3; do
+  if command -v "$_pcls_py" &>/dev/null; then
+    eval "
+      _portcullis_orig_${_pcls_py}=\"\$(command -v $_pcls_py)\"
+      ${_pcls_py}() {
+        if [[ -n \"\$PORT\" && \"\$1\" == *manage.py && \"\$2\" == \"runserver\" ]]; then
+          # Check if user already specified an address/port arg
+          local has_addr=0
+          for arg in \"\${@:3}\"; do
+            [[ \"\$arg\" =~ ^[0-9] || \"\$arg\" =~ : ]] && has_addr=1
+          done
+          if (( ! has_addr )); then
+            command \$_portcullis_orig_${_pcls_py} \"\$@\" \"0.0.0.0:\$PORT\"
+            return
+          fi
+        fi
+        command \$_portcullis_orig_${_pcls_py} \"\$@\"
+      }
+    "
+  fi
+done
+unset _pcls_py
+
+# Deno: deno serve --port
+if command -v deno &>/dev/null; then
+  _portcullis_orig_deno="$(command -v deno)"
+  deno() {
+    if [[ -n "$PORT" && "$1" == "serve" && ! " ${@} " == *" --port "* && ! " ${@} " == *"--port="* ]]; then
+      command $_portcullis_orig_deno serve --port "$PORT" "${@:2}"
+      return
+    fi
+    command $_portcullis_orig_deno "$@"
+  }
+fi
+
+# dotnet: dotnet run --urls http://localhost:PORT
+if command -v dotnet &>/dev/null; then
+  _portcullis_orig_dotnet="$(command -v dotnet)"
+  dotnet() {
+    if [[ -n "$PORT" && "$1" == "run" && "$*" != *"--urls"* ]]; then
+      command $_portcullis_orig_dotnet "$@" --urls "http://localhost:$PORT"
+      return
+    fi
+    command $_portcullis_orig_dotnet "$@"
+  }
+fi
+
+# --- CLI ---
 
 portcullis() {
   local cmd="${1:-status}"
@@ -216,9 +297,15 @@ Config:
   PORTCULLIS_MAX=9999     Upper bound of port range (default: 9999)
   .port file              Per-directory: a port number, or "off"
 
-Frameworks that ignore PORT (Vite, Astro, Angular, React Router) get
---port flags injected automatically when you use pnpm/npm/yarn/bun.
-No config needed — just `pnpm dev`.
+Supported frameworks (all automatic, no config needed):
+  Reads PORT natively:  Next.js, Nuxt, Remix, Express, Fastify,
+                        SvelteKit, Rails, Puma, Phoenix, Gin,
+                        Gunicorn, Bun
+  Via env var aliases:  Flask, Uvicorn, Streamlit, Spring Boot,
+                        Quarkus, Micronaut, Rocket, Laravel,
+                        ASP.NET Core
+  Via flag injection:   Vite, Astro, Angular, React Router,
+                        Django, Deno, .NET CLI
 EOF
       ;;
 
