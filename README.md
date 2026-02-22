@@ -25,11 +25,21 @@ git clone https://github.com/douglance/portcullis ~/.portcullis
 echo 'source ~/.portcullis/portcullis.plugin.zsh' >> ~/.zshrc
 ```
 
-### JS/TS (for config files)
+### Libraries (for config files and tooling)
 
-```sh
-npm install portcullis
-```
+| Language | Install |
+|----------|---------|
+| JavaScript/TypeScript | `npm install portcullis` |
+| Python | `pip install portcullis` |
+| Go | `go get github.com/douglance/portcullis/go` |
+| Rust | `cargo add portcullis` |
+| Ruby | `gem install portcullis` |
+| PHP | `composer require douglance/portcullis` |
+| Elixir | `{:portcullis, "~> 1.0"}` in mix.exs |
+| C# | `dotnet add package Portcullis` |
+| Java | Maven: `io.github.douglance:portcullis:1.0.0` |
+
+Every library implements the same deterministic algorithm. Same directory = same port, across every language.
 
 ## How it works
 
@@ -163,42 +173,65 @@ upstream api {
 }
 ```
 
-### The algorithm in any language
+### Use the library instead of reimplementing
 
-The algorithm is intentionally simple so you can reimplement it anywhere:
+Every library gives you a `getPort(dir)` function. Use it directly:
 
-**Node.js:**
-```js
-const { createHash } = require("crypto");
-const hash = createHash("sha1").update(dir).digest("hex").slice(0, 4);
-const port = (parseInt(hash, 16) % 7000) + 3000;
-```
-
-**Python:**
+**Python** (Flask, Django, FastAPI):
 ```python
-import hashlib
-h = hashlib.sha1(dir.encode()).hexdigest()[:4]
-port = int(h, 16) % 7000 + 3000
+from portcullis import get_port
+port = get_port()  # uses cwd
 ```
 
 **Go:**
 ```go
-h := sha1.Sum([]byte(dir))
-n := binary.BigEndian.Uint16(h[:2]) // first 4 hex chars = 2 bytes
-port := int(n)%7000 + 3000
+import portcullis "github.com/douglance/portcullis/go"
+port := portcullis.GetPort(dir)
 ```
 
 **Rust:**
 ```rust
-let hash = Sha1::digest(dir.as_bytes());
-let n = u16::from_be_bytes([hash[0], hash[1]]);
-let port = (n as u32 % 7000) + 3000;
+let port = portcullis::get_port(dir);
 ```
 
-**Bash (without portcullis):**
+**Ruby:**
+```ruby
+require 'portcullis'
+port = Portcullis.get_port
+```
+
+**C#:**
+```csharp
+var port = Portcullis.Port.GetPort();
+```
+
+**Java:**
+```java
+int port = Portcullis.getPort(dir);
+```
+
+**Elixir:**
+```elixir
+port = Portcullis.get_port()
+```
+
+**PHP:**
+```php
+$port = \Portcullis\Portcullis::getPort();
+```
+
+### The algorithm (if you want to inline it)
+
+```
+sha1(directory)[0:4] → parseInt(hex, 16) % 7000 + 3000
+```
+
+**Bash one-liner:**
 ```sh
 port=$(( 16#$(echo -n "$PWD" | shasum | cut -c1-4) % 7000 + 3000 ))
 ```
+
+See [SPEC.md](SPEC.md) for the full specification and test vectors.
 
 ## Commands
 

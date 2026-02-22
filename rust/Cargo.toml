@@ -1,0 +1,10 @@
+[package]
+name = "portcullis"
+version = "1.0.0"
+edition = "2021"
+description = "Deterministic port assignment from directory paths using SHA-1"
+license = "MIT"
+repository = "https://github.com/douglance/portcullis"
+
+[dependencies]
+sha1 = "0.10"

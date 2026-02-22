@@ -1,0 +1,14 @@
+{
+    "name": "douglance/portcullis",
+    "description": "Deterministic port assignment from directory paths",
+    "version": "1.0.0",
+    "license": "MIT",
+    "autoload": {
+        "psr-4": {
+            "Portcullis\\": "src/"
+        }
+    },
+    "require": {
+        "php": ">=7.4"
+    }
+}

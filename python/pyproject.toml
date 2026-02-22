@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=42"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "portcullis"
+version = "1.0.0"
+description = "Deterministic port assignment from directory paths"
+requires-python = ">=3.7"
+authors = [{name = "douglance"}]
+
+[project.urls]
+Homepage = "https://github.com/douglance/portcullis"

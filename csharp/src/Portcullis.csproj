@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net6.0;net8.0;net9.0</TargetFrameworks>
+    <PackageId>Portcullis</PackageId>
+    <Version>1.0.0</Version>
+    <Description>Deterministic port assignment from directory paths</Description>
+  </PropertyGroup>
+
+</Project>

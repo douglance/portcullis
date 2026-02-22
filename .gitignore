@@ -1,0 +1,17 @@
+# Build artifacts
+node_modules/
+rust/target/
+go/portcullis.test
+java/target/
+csharp/src/bin/
+csharp/src/obj/
+csharp/tests/bin/
+csharp/tests/obj/
+elixir/_build/
+elixir/.elixir_ls/
+python/__pycache__/
+python/portcullis/__pycache__/
+python/.pytest_cache/
+python/portcullis.egg-info/
+.port
+python/tests/__pycache__/
