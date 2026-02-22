@@ -63,50 +63,67 @@ _portcullis_set_port() {
   _PORTCULLIS_SOURCE="hash"
 }
 
-# Wrap a dev command to inject framework-specific port flags
-# Usage: portcullis run <command> [args...]
-_portcullis_run() {
-  if [[ -z "$PORT" ]]; then
-    echo "portcullis: PORT is not set (disabled in this directory?)" >&2
-    return 1
-  fi
+# Detect which framework a package.json script resolves to
+# Returns: vite, astro, ng, react-router, or empty (reads PORT natively)
+_portcullis_detect_framework() {
+  local script_name="$1"
+  [[ ! -f "package.json" ]] && return
 
-  local cmd="$1"
-  shift
+  # Extract the script command from package.json
+  local line
+  line=$(grep -E "\"$script_name\"" package.json 2>/dev/null | head -1)
+  [[ -z "$line" ]] && return
 
-  # Resolve the base command name (strip paths like ./node_modules/.bin/vite)
-  local base=$(basename "$cmd")
-
-  # Find an open port starting from the assigned one
-  local port=$(_portcullis_find_open_port "$PORT")
-  if [[ "$port" != "$PORT" ]]; then
-    echo "portcullis: port $PORT in use, using $port" >&2
-  fi
-  export PORT=$port
-
-  case "$base" in
-    # Vite ignores PORT env var — needs explicit flags
-    vite)
-      PORT=$port command "$cmd" --port "$port" --strictPort --host 127.0.0.1 "$@"
-      ;;
-    # Angular CLI ignores PORT
-    ng)
-      PORT=$port command "$cmd" "$@" --port "$port" --host 127.0.0.1
-      ;;
-    # Astro ignores PORT
-    astro)
-      PORT=$port command "$cmd" "$@" --port "$port" --host 127.0.0.1
-      ;;
-    # React Router dev server
-    react-router)
-      PORT=$port command "$cmd" "$@" --port "$port" --host 127.0.0.1
-      ;;
-    # Everything else (Next.js, Nuxt, Express, etc.) reads PORT natively
-    *)
-      PORT=$port command "$cmd" "$@"
-      ;;
+  # Check what binary the script invokes
+  case "$line" in
+    *vite*)           echo "vite" ;;
+    *astro*)          echo "astro" ;;
+    *"ng "*)          echo "ng" ;;
+    *react-router*)   echo "react-router" ;;
   esac
 }
+
+# Get the port flags needed for a framework
+_portcullis_port_flags() {
+  case "$1" in
+    vite)           echo "--port $PORT --strictPort" ;;
+    astro)          echo "--port $PORT" ;;
+    ng)             echo "--port $PORT" ;;
+    react-router)   echo "--port $PORT" ;;
+  esac
+}
+
+# Wrap npm/pnpm/yarn/bun to inject --port for frameworks that ignore PORT
+for _pcls_runner in npm pnpm yarn bun; do
+  if command -v "$_pcls_runner" &>/dev/null; then
+    eval "
+      _portcullis_orig_${_pcls_runner}=\"\$(command -v $_pcls_runner)\"
+      ${_pcls_runner}() {
+        if [[ -n \"\$PORT\" && \"\$1\" =~ ^(run|dev|start)$ ]]; then
+          local subcmd=\"\$1\"
+          local script_name
+          if [[ \"\$subcmd\" == \"run\" ]]; then
+            script_name=\"\$2\"
+          else
+            script_name=\"\$subcmd\"
+          fi
+          if [[ -n \"\$script_name\" ]]; then
+            local fw=\$(_portcullis_detect_framework \"\$script_name\")
+            if [[ -n \"\$fw\" ]]; then
+              local flags=\$(_portcullis_port_flags \"\$fw\")
+              if [[ -n \"\$flags\" ]]; then
+                command \$_portcullis_orig_${_pcls_runner} \"\$@\" \${=flags}
+                return
+              fi
+            fi
+          fi
+        fi
+        command \$_portcullis_orig_${_pcls_runner} \"\$@\"
+      }
+    "
+  fi
+done
+unset _pcls_runner
 
 portcullis() {
   local cmd="${1:-status}"
@@ -163,11 +180,6 @@ portcullis() {
       fi
       ;;
 
-    run)
-      shift
-      _portcullis_run "$@"
-      ;;
-
     status)
       echo "directory : $PWD"
       if [[ "$_PORTCULLIS_SOURCE" == "disabled" ]]; then
@@ -189,18 +201,13 @@ portcullis() {
 portcullis - deterministic PORT from your working directory
 
 Commands:
-  portcullis              Show current port status
-  portcullis pin N        Pin port N in this directory (.port file)
-  portcullis unpin        Remove pinned port
-  portcullis off          Disable PORT in this directory
-  portcullis on           Re-enable PORT in this directory
-  portcullis run <cmd>    Run a command with PORT + framework flag injection
-  portcullis status       Show port, source, and whether it's in use
-  portcullis help         Show this help
-
-Framework flag injection (via `portcullis run`):
-  Vite, Astro, Angular, React Router get --port flags automatically.
-  Next.js, Nuxt, Express, etc. read PORT natively — no flags needed.
+  portcullis          Show current port status
+  portcullis pin N    Pin port N in this directory (.port file)
+  portcullis unpin    Remove pinned port
+  portcullis off      Disable PORT in this directory
+  portcullis on       Re-enable PORT in this directory
+  portcullis status   Show port, source, and whether it's in use
+  portcullis help     Show this help
 
 Config:
   PORTCULLIS_DISABLED=1   Disable globally
@@ -208,6 +215,10 @@ Config:
   PORTCULLIS_MIN=3000     Lower bound of port range (default: 3000)
   PORTCULLIS_MAX=9999     Upper bound of port range (default: 9999)
   .port file              Per-directory: a port number, or "off"
+
+Frameworks that ignore PORT (Vite, Astro, Angular, React Router) get
+--port flags injected automatically when you use pnpm/npm/yarn/bun.
+No config needed — just `pnpm dev`.
 EOF
       ;;
 
