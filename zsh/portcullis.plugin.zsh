@@ -294,6 +294,89 @@ portcullis() {
       fi
       ;;
 
+    doctor)
+      local pass='\033[32m' warn='\033[33m' fail='\033[31m' info='\033[34m' reset='\033[0m'
+
+      # 1. Hash command
+      if command -v shasum &>/dev/null; then
+        echo -e "${pass}[PASS]${reset} shasum found ($(command -v shasum))"
+      elif command -v sha1sum &>/dev/null; then
+        echo -e "${pass}[PASS]${reset} sha1sum found ($(command -v sha1sum))"
+      else
+        echo -e "${fail}[FAIL]${reset} shasum/sha1sum not found"
+      fi
+
+      # 2. lsof
+      if command -v lsof &>/dev/null; then
+        echo -e "${pass}[PASS]${reset} lsof found ($(command -v lsof))"
+      else
+        echo -e "${warn}[WARN]${reset} lsof not found — port-in-use detection unavailable"
+      fi
+
+      # 3. Plugin loaded
+      if typeset -f _portcullis_compute_port &>/dev/null; then
+        echo -e "${pass}[PASS]${reset} Shell plugin loaded"
+      else
+        echo -e "${fail}[FAIL]${reset} Shell plugin not loaded"
+      fi
+
+      # 4. PORT set
+      if [[ -n "$PORT" ]]; then
+        echo -e "${pass}[PASS]${reset} PORT=$PORT"
+      else
+        echo -e "${warn}[WARN]${reset} PORT is not set"
+      fi
+
+      # 5. Test vector
+      local test_port=$(_portcullis_compute_port "/tmp")
+      if [[ "$test_port" == "3897" ]]; then
+        echo -e "${pass}[PASS]${reset} Test vector: port(\"/tmp\") = 3897"
+      else
+        echo -e "${fail}[FAIL]${reset} Test vector: port(\"/tmp\") = $test_port (expected 3897)"
+      fi
+
+      # 6. .port in global gitignore
+      local excludes_file
+      excludes_file=$(git config --global core.excludesfile 2>/dev/null)
+      if [[ -n "$excludes_file" ]] && grep -q '\.port' "$excludes_file" 2>/dev/null; then
+        echo -e "${pass}[PASS]${reset} .port in global gitignore ($excludes_file)"
+      else
+        echo -e "${warn}[WARN]${reset} .port not in global gitignore — run install.sh to set up"
+      fi
+
+      # 7. Source line in shell RC
+      if grep -q 'portcullis' ~/.zshrc 2>/dev/null; then
+        echo -e "${pass}[PASS]${reset} Source line found in ~/.zshrc"
+      else
+        echo -e "${fail}[FAIL]${reset} Source line not found in ~/.zshrc"
+      fi
+
+      # 8. .env/.envrc PORT conflict
+      local conflict=0
+      [[ -f .env ]] && grep -q '^PORT=' .env 2>/dev/null && conflict=1
+      [[ -f .envrc ]] && grep -q '^PORT=' .envrc 2>/dev/null && conflict=1
+      if (( conflict )); then
+        echo -e "${warn}[WARN]${reset} .env/.envrc contains PORT= (may conflict)"
+      else
+        echo -e "${pass}[PASS]${reset} No PORT conflict in .env/.envrc"
+      fi
+
+      # 9. Install directory
+      local install_dir="${0:A:h:h}"
+      echo -e "${info}[INFO]${reset} Install directory: $install_dir"
+
+      # 10. Version
+      local version
+      version=$(git -C "$install_dir" describe --tags 2>/dev/null || git -C "$install_dir" rev-parse --short HEAD 2>/dev/null || echo "unknown")
+      echo -e "${info}[INFO]${reset} Version: $version"
+      ;;
+
+    update)
+      local install_dir="${0:A:h:h}"
+      "$install_dir/update.sh"
+      echo "Restart your shell to apply the update."
+      ;;
+
     help)
       cat <<'EOF'
 portcullis - deterministic PORT from your working directory
@@ -306,6 +389,8 @@ Commands:
   portcullis off          Disable PORT in this directory
   portcullis on           Re-enable PORT in this directory
   portcullis status       Show port, source, and whether it's in use
+  portcullis doctor       Run diagnostic checks
+  portcullis update       Update portcullis to latest version
   portcullis help         Show this help
 
 Config:

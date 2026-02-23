@@ -378,6 +378,87 @@ function portcullis
                 end
             end
 
+        case doctor
+            # 1. Hash command
+            if command -q shasum
+                echo (set_color green)"[PASS]"(set_color normal)" shasum found ("(command -v shasum)")"
+            else if command -q sha1sum
+                echo (set_color green)"[PASS]"(set_color normal)" sha1sum found ("(command -v sha1sum)")"
+            else
+                echo (set_color red)"[FAIL]"(set_color normal)" shasum/sha1sum not found"
+            end
+
+            # 2. lsof
+            if command -q lsof
+                echo (set_color green)"[PASS]"(set_color normal)" lsof found ("(command -v lsof)")"
+            else
+                echo (set_color yellow)"[WARN]"(set_color normal)" lsof not found — port-in-use detection unavailable"
+            end
+
+            # 3. Plugin loaded
+            if functions -q _portcullis_compute_port
+                echo (set_color green)"[PASS]"(set_color normal)" Shell plugin loaded"
+            else
+                echo (set_color red)"[FAIL]"(set_color normal)" Shell plugin not loaded"
+            end
+
+            # 4. PORT set
+            if set -q PORT; and test -n "$PORT"
+                echo (set_color green)"[PASS]"(set_color normal)" PORT=$PORT"
+            else
+                echo (set_color yellow)"[WARN]"(set_color normal)" PORT is not set"
+            end
+
+            # 5. Test vector
+            set -l test_port (_portcullis_compute_port "/tmp")
+            if test "$test_port" = 3897
+                echo (set_color green)"[PASS]"(set_color normal)" Test vector: port(\"/tmp\") = 3897"
+            else
+                echo (set_color red)"[FAIL]"(set_color normal)" Test vector: port(\"/tmp\") = $test_port (expected 3897)"
+            end
+
+            # 6. .port in global gitignore
+            set -l excludes_file (git config --global core.excludesfile 2>/dev/null)
+            if test -n "$excludes_file"; and grep -q '\.port' "$excludes_file" 2>/dev/null
+                echo (set_color green)"[PASS]"(set_color normal)" .port in global gitignore ($excludes_file)"
+            else
+                echo (set_color yellow)"[WARN]"(set_color normal)" .port not in global gitignore — run install.sh to set up"
+            end
+
+            # 7. Fish plugin file
+            if test -f ~/.config/fish/conf.d/portcullis.fish
+                echo (set_color green)"[PASS]"(set_color normal)" Fish plugin found in ~/.config/fish/conf.d/"
+            else
+                echo (set_color red)"[FAIL]"(set_color normal)" Fish plugin not found in ~/.config/fish/conf.d/"
+            end
+
+            # 8. .env/.envrc PORT conflict
+            set -l conflict 0
+            if test -f .env; and grep -q '^PORT=' .env 2>/dev/null
+                set conflict 1
+            end
+            if test -f .envrc; and grep -q '^PORT=' .envrc 2>/dev/null
+                set conflict 1
+            end
+            if test $conflict -eq 1
+                echo (set_color yellow)"[WARN]"(set_color normal)" .env/.envrc contains PORT= (may conflict)"
+            else
+                echo (set_color green)"[PASS]"(set_color normal)" No PORT conflict in .env/.envrc"
+            end
+
+            # 9. Install directory
+            set -l install_dir (dirname (dirname (status filename)))
+            echo (set_color blue)"[INFO]"(set_color normal)" Install directory: $install_dir"
+
+            # 10. Version
+            set -l version (git -C "$install_dir" describe --tags 2>/dev/null; or git -C "$install_dir" rev-parse --short HEAD 2>/dev/null; or echo "unknown")
+            echo (set_color blue)"[INFO]"(set_color normal)" Version: $version"
+
+        case update
+            set -l install_dir (dirname (dirname (status filename)))
+            $install_dir/update.sh
+            echo "Restart your shell to apply the update."
+
         case help
             echo 'portcullis - deterministic PORT from your working directory
 
@@ -389,6 +470,8 @@ Commands:
   portcullis off          Disable PORT in this directory
   portcullis on           Re-enable PORT in this directory
   portcullis status       Show port, source, and whether it\'s in use
+  portcullis doctor       Run diagnostic checks
+  portcullis update       Update portcullis to latest version
   portcullis help         Show this help
 
 Config:
