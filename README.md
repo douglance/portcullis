@@ -6,23 +6,41 @@ Just `cd` into your project and run your dev server. It works.
 
 ## Install
 
-### Zsh plugin (Oh My Zsh)
+### Quick (auto-detects your shell)
+
+```sh
+git clone https://github.com/douglance/portcullis ~/.portcullis
+~/.portcullis/install.sh
+```
+
+### Zsh (Oh My Zsh)
 
 ```sh
 git clone https://github.com/douglance/portcullis ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/portcullis
 ```
 
-Add to your plugins in `~/.zshrc`:
+Add to `~/.zshrc`:
 
 ```sh
 plugins=(... portcullis)
 ```
 
-### Zsh plugin (standalone)
+### Zsh (standalone)
 
 ```sh
-git clone https://github.com/douglance/portcullis ~/.portcullis
-echo 'source ~/.portcullis/portcullis.plugin.zsh' >> ~/.zshrc
+echo 'source ~/.portcullis/zsh/portcullis.plugin.zsh' >> ~/.zshrc
+```
+
+### Bash
+
+```sh
+echo 'source ~/.portcullis/bash/portcullis.bash' >> ~/.bashrc
+```
+
+### Fish
+
+```sh
+ln -s ~/.portcullis/fish/portcullis.fish ~/.config/fish/conf.d/portcullis.fish
 ```
 
 ### Libraries (for config files and tooling)
